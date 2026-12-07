@@ -3,7 +3,7 @@
 import { Camera, Check, Mic, Send, Volume2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, readApiResponse } from '../../lib/api';
 
 declare global {
   interface Window {
@@ -48,7 +48,6 @@ function InterviewContent() {
   const focusChangesRef = useRef(0);
   const blackCameraFramesRef = useRef(0);
   const voiceVerifiedRef = useRef(false);
-  const useLocalTranscriptionRef = useRef(false);
   const manualAnswerRef = useRef(false);
   const micReadyRef = useRef(false);
   const shouldListenRef = useRef(false);
@@ -264,7 +263,7 @@ function InterviewContent() {
     if (!micReadyRef.current || recognitionRef.current || isReadingRef.current) return;
 
     const recognition = new SpeechRecognition();
-    recognition.lang = 'en-US';
+    recognition.lang = navigator.language.toLowerCase().startsWith('en-') ? navigator.language : 'en-US';
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
@@ -274,6 +273,7 @@ function InterviewContent() {
     };
 
     recognition.onresult = (event: any) => {
+      if (manualAnswerRef.current) return;
       const finalParts: string[] = [];
       let interim = '';
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
@@ -294,19 +294,26 @@ function InterviewContent() {
     recognition.onerror = (event: any) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') {
         shouldListenRef.current = false;
-        useLocalTranscriptionRef.current = true;
         setStatus('Voice unavailable; type your answer or retry');
       } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
         shouldListenRef.current = false;
-        useLocalTranscriptionRef.current = true;
         setStatus('Voice capture paused; type your answer or retry');
       }
     };
     recognition.onend = () => {
       recognitionRef.current = null;
       setIsListening(false);
+      if (!manualAnswerRef.current && interimAnswerRef.current) {
+        answerRef.current = `${answerRef.current} ${interimAnswerRef.current}`.trim();
+        interimAnswerRef.current = '';
+        setAnswer(answerRef.current);
+      } else {
+        interimAnswerRef.current = '';
+      }
       if (shouldListenRef.current && micReadyRef.current && !isReadingRef.current) {
-        window.setTimeout(() => startListening(), 300);
+        window.setTimeout(() => {
+          if (shouldListenRef.current) startListening();
+        }, 300);
       }
     };
     recognitionRef.current = recognition;
@@ -330,7 +337,7 @@ function InterviewContent() {
 
       try {
         const response = await apiFetch(`/interviews/${sessionId}/`);
-        const data = await response.json();
+        const data = await readApiResponse(response);
         if (!response.ok) throw new Error(data.detail || 'Unable to load this interview.');
         if (data.status === 'completed') {
           router.replace(`/interview/report?sessionId=${sessionId}`);
@@ -401,7 +408,7 @@ function InterviewContent() {
             body: payload,
           });
           if (!response.ok) {
-            const data = await response.json();
+            const data = await readApiResponse(response);
             throw new Error(data.detail || 'Camera observation failed.');
           }
         } catch (error) {
@@ -438,7 +445,7 @@ function InterviewContent() {
           focus_changes: focusChangesRef.current,
         }),
       });
-      const data = await response.json();
+      const data = await readApiResponse(response);
       if (!response.ok) throw new Error(data.detail || 'Unable to save the interview report.');
       localStorage.setItem('lastSessionResult', JSON.stringify(data));
       router.push(`/interview/report?sessionId=${sessionId}`);
@@ -463,10 +470,11 @@ function InterviewContent() {
         answer.trim()
         || `${answerRef.current} ${interimAnswerRef.current}`.trim()
       ).trim();
-      const transcribeAudio = Boolean(audio?.size && (!answerToSubmit || (useLocalTranscriptionRef.current && !manualAnswerRef.current)));
+      const transcribeAudio = Boolean(audio?.size && !answerToSubmit && !manualAnswerRef.current);
       if (!answerToSubmit && !transcribeAudio) {
         throw new Error('No answer was captured. Speak again or type your answer, then submit.');
       }
+      setStatus(transcribeAudio ? 'Transcribing spoken answer locally...' : 'Submitting typed answer...');
 
       const payload = new FormData();
       payload.append('question_id', String(currentQuestion.id));
@@ -480,7 +488,7 @@ function InterviewContent() {
         body: payload,
       });
 
-      const data = await response.json();
+      const data = await readApiResponse(response);
       if (!response.ok) {
         throw new Error(data.detail || 'Unable to submit answer.');
       }
@@ -490,7 +498,6 @@ function InterviewContent() {
       answerRef.current = '';
       interimAnswerRef.current = '';
       manualAnswerRef.current = false;
-      useLocalTranscriptionRef.current = false;
       audioBlobRef.current = null;
       setAnswer('');
 
@@ -557,10 +564,14 @@ function InterviewContent() {
             <div className="mt-6 flex flex-wrap gap-3" aria-live="polite">
               <div className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm">
                 <Mic className={`h-4 w-4 ${isListening ? 'text-emerald-400' : 'text-amber-400'}`} />
-                {isListening ? 'Live transcription on' : isAudioRecording ? 'Recording locally for transcription backup' : micReady ? 'Microphone ready; type if voice fails' : 'Microphone unavailable; type answers'}
+                {isListening ? 'Live transcript is a draft' : isAudioRecording ? 'Recording full answer for local transcription' : micReady ? 'Microphone ready; type answers if needed' : 'Microphone unavailable; type answers'}
               </div>
-              {!isListening && micReady && (
-                <button type="button" onClick={startListening} className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-medium text-slate-100">
+              {!isListening && micReady && !manualAnswerRef.current && (
+                <button type="button" onClick={() => {
+                  startLocalRecording();
+                  shouldListenRef.current = true;
+                  startListening();
+                }} className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-medium text-slate-100">
                   <Mic className="h-4 w-4" />
                   Retry voice capture
                 </button>
@@ -589,7 +600,12 @@ function InterviewContent() {
                 onChange={(event) => {
                   answerRef.current = event.target.value;
                   interimAnswerRef.current = '';
-                  manualAnswerRef.current = true;
+                  manualAnswerRef.current = Boolean(event.target.value);
+                  if (manualAnswerRef.current) {
+                    shouldListenRef.current = false;
+                    recognitionRef.current?.stop();
+                    void stopLocalRecording();
+                  }
                   setAnswer(event.target.value);
                   setErrorMessage('');
                 }}
@@ -602,7 +618,7 @@ function InterviewContent() {
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <button type="button" onClick={submitAnswer} disabled={isSubmitting || isFinishing || !currentQuestion} className="btn-primary flex-1 justify-center disabled:cursor-not-allowed disabled:opacity-60">
-                {isSubmitting ? 'Evaluating answer...' : 'Submit answer'}
+                {isSubmitting ? 'Processing answer...' : 'Submit answer'}
                 <Send className="ml-2 h-4 w-4" />
               </button>
               <button type="button" onClick={finishInterview} disabled={isFinishing || isSubmitting} className="btn-secondary border-slate-700 bg-slate-900 text-slate-100 disabled:cursor-not-allowed disabled:opacity-60">

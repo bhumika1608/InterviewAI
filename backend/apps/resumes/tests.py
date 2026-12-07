@@ -40,12 +40,14 @@ class ResumeAnalysisTests(SimpleTestCase):
             ],
         }
 
-        analysis, questions = prepare_resume_interview(resume_text, count=2)
+        analysis, questions = prepare_resume_interview(resume_text, count=2, domain='Exhibition design')
 
         self.assertEqual(analysis['profile'], 'Fine arts student')
         self.assertEqual(len(questions), 2)
         call_ollama.assert_called_once()
         self.assertIn(resume_text, call_ollama.call_args.args[1])
+        self.assertIn('<domain>\nExhibition design\n</domain>', call_ollama.call_args.args[1])
+        self.assertIn('requested domain', call_ollama.call_args.args[0])
 
     @patch('apps.ai.services._call_ollama')
     def test_generate_questions_from_resume_text(self, call_ollama):

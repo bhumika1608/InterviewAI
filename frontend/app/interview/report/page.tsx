@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, CircleAlert, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { apiFetch, readApiResponse } from '../../../lib/api';
 
 function ReportContent() {
   const params = useSearchParams();
@@ -19,8 +20,8 @@ function ReportContent() {
       }
 
       try {
-        const response = await fetch(`http://localhost:8000/api/interviews/${sessionId}/`, { credentials: 'include' });
-        const data = await response.json();
+        const response = await apiFetch(`/interviews/${sessionId}/`);
+        const data = await readApiResponse(response);
         if (!response.ok) throw new Error(data.detail || 'Unable to load the interview report.');
         setReport(data);
       } catch (error) {

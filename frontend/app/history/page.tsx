@@ -3,7 +3,7 @@
 import { ArrowDownToLine, ArrowRight, CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, readApiResponse } from '../../lib/api';
 
 type Interview = {
   id: number;
@@ -30,7 +30,7 @@ export default function HistoryPage() {
     const load = async () => {
       try {
         const response = await apiFetch('/interviews/history/');
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok) throw new Error(result.detail || 'Unable to load interview history.');
         setInterviews(result);
       } catch (loadError) {

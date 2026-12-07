@@ -3,13 +3,14 @@
 import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ChangeEvent, FormEvent, useState } from 'react';
-import { apiFetch } from '../../../lib/api';
+import { apiFetch, readApiResponse } from '../../../lib/api';
 
 const questionCounts = [3, 5, 8];
 
 export default function InterviewSetupPage() {
   const router = useRouter();
   const [count, setCount] = useState(5);
+  const [domain, setDomain] = useState('');
   const [resumeText, setResumeText] = useState('');
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -31,6 +32,10 @@ export default function InterviewSetupPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
+    if (!domain.trim()) {
+      setError('Enter the domain you want to practice.');
+      return;
+    }
     if (!resumeFile && !resumeText.trim()) {
       setError('Upload a readable resume or paste your resume text to continue.');
       return;
@@ -39,6 +44,7 @@ export default function InterviewSetupPage() {
 
     try {
       const payload = new FormData();
+      payload.append('domain', domain.trim());
       payload.append('question_count', String(count));
       if (resumeText) {
         payload.append('resume_text', resumeText);
@@ -52,7 +58,7 @@ export default function InterviewSetupPage() {
         body: payload,
       });
 
-      const data = await response.json();
+      const data = await readApiResponse(response);
       if (!response.ok) {
         throw new Error(data.detail || 'Failed to start interview.');
       }
@@ -72,7 +78,7 @@ export default function InterviewSetupPage() {
         <div className="mb-8 flex items-center justify-between gap-4">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.22em] text-violet-600">Interview setup</p>
-            <h1 className="mt-2 text-3xl font-black text-slate-900">Start with your resume</h1>
+            <h1 className="mt-2 text-3xl font-black text-slate-900">Choose a domain and add your resume</h1>
           </div>
           <div className="inline-flex items-center gap-2 rounded-full bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700">
             <Sparkles className="h-4 w-4" />
@@ -82,6 +88,21 @@ export default function InterviewSetupPage() {
 
         <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
           <form className="space-y-8" onSubmit={handleSubmit}>
+            <div>
+              <label htmlFor="interview-domain" className="mb-2 block text-sm font-semibold text-slate-700">Interview domain</label>
+              <input
+                id="interview-domain"
+                type="text"
+                value={domain}
+                onChange={(event) => setDomain(event.target.value)}
+                maxLength={100}
+                required
+                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-200"
+                placeholder="e.g. Data science, cybersecurity, product management"
+              />
+              <p className="mt-2 text-sm text-slate-500">Questions will focus on this domain and use relevant evidence from your resume.</p>
+            </div>
+
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
               <label className="mb-2 block text-sm font-semibold text-slate-700">Your resume</label>
               <input type="file" accept=".pdf,.doc,.docx,.txt" onChange={handleFile} className="mb-3 block w-full text-sm text-slate-600" />
@@ -120,8 +141,8 @@ export default function InterviewSetupPage() {
           </form>
 
           <aside className="rounded-[1.75rem] bg-slate-950 p-6 text-white">
-            <p className="text-sm uppercase tracking-[0.2em] text-violet-300">Personalized from your resume</p>
-            <p className="mt-5 text-lg font-semibold">Your field and interview topics are inferred from your own experience, education, and projects.</p>
+            <p className="text-sm uppercase tracking-[0.2em] text-violet-300">Domain + resume interview</p>
+            <p className="mt-5 text-lg font-semibold">Your chosen domain sets the focus; your experience, education, and projects ground the questions.</p>
             <div className="mt-4 space-y-3">
               {[
                 'Resume-specific questions',

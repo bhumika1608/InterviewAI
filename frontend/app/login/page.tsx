@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
- import { apiFetch } from '../../lib/api';
+ import { apiFetch, readApiResponse } from '../../lib/api';
 
  export default function LoginPage() {
    const router = useRouter();
@@ -22,7 +22,7 @@ import { useRouter } from 'next/navigation';
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await response.json();
+      const data = await readApiResponse(response);
       if (!response.ok) throw new Error(data.detail || 'Unable to log in.');
       localStorage.setItem('currentUser', JSON.stringify(data.user));
       router.push('/dashboard');

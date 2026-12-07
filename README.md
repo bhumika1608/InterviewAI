@@ -1,10 +1,10 @@
 # InterviewAI – AI Mock Interview Simulator
 
-InterviewAI is a local-first mock interview platform. It extracts selectable text from uploaded resumes, uses a local Ollama model to analyze the resume and generate interview questions, and uses the same model to review answers and create a session report. Voice answers use browser speech recognition when it works and fall back to local Whisper transcription when it does not.
+InterviewAI is a local-first mock interview platform. Candidates choose an interview domain; a local Ollama model analyzes their resume and generates questions that focus on that domain and are grounded in the resume. The same model reviews answers and creates a session report. Browser speech recognition provides a live draft; spoken answers are transcribed locally with Whisper before evaluation.
 
 ## Current phase
 
-The interview flow includes browser speech playback/recognition and temporary camera-frame analysis for face visibility, camera-facing direction, and additional faces. It does not record or save camera images.
+The interview flow includes browser speech playback/live recognition and temporary camera-frame analysis for face visibility, camera-facing direction, and additional faces. It does not record or save camera images.
 
 ## Project structure
 
@@ -65,8 +65,8 @@ Copy `backend/.env.example` to `backend/.env` if you need to change the default 
 
 - PDF extraction analyzes all selectable page text. Image-only scanned PDFs are rejected with a readable-text error; OCR is not configured.
 - Camera frames are sent to the local backend for transient MediaPipe analysis. Only aggregate counts are saved with the interview; image data is not persisted.
-- Mic audio is recorded only for the current answer and sent to the local backend only when browser transcription failed. Local Whisper converts it to text; the audio file is deleted after processing and is not saved with the report.
-- The first Whisper fallback downloads the `base.en` model into the local Hugging Face cache and can take longer than later answers.
+- Mic audio is recorded only for the current answer. Unedited spoken answers are sent to the local backend for Whisper transcription; if you edit the transcript, the edited text is submitted instead. Audio files are deleted after processing and are not saved with the report.
+- The first spoken answer downloads the `base.en` Whisper model into the local Hugging Face cache and can take longer than later answers.
 - Camera checks can flag missing or additional faces and tab visibility changes. A browser cannot verify that a person is not consulting another physical device, so these checks are deterrents, not proof of identity or cheating.
 - Camera-facing direction is a rough presentation signal, not an emotion or personality assessment.
 

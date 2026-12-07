@@ -2,7 +2,7 @@
 
 import { Activity, ArrowUpRight, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, readApiResponse } from '../../lib/api';
 
 type ScoreEntry = {
   date: string;
@@ -35,7 +35,7 @@ export default function ProgressPage() {
     const loadProgress = async () => {
       try {
         const response = await apiFetch('/interviews/dashboard/');
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok) throw new Error(result.detail || 'Unable to load your progress.');
         setData(result);
       } catch (loadError) {

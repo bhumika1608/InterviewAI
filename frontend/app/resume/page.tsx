@@ -2,7 +2,7 @@
 
 import { FileText, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, readApiResponse } from '../../lib/api';
 
 type ResumeDetails = {
   id?: number;
@@ -22,7 +22,7 @@ export default function ResumePage() {
     const loadResume = async () => {
       try {
         const response = await apiFetch('/resumes/summary/');
-        const data = await response.json();
+        const data = await readApiResponse(response);
         if (!response.ok) throw new Error(data.detail || 'Unable to load your resume profile.');
         setResume(data.latest_resume ?? null);
       } catch (loadError) {

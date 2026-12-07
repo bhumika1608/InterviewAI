@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, CalendarDays, ChartColumn, FileText, Sparkles, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, readApiResponse } from '../../lib/api';
 
 type Interview = {
   id: number;
@@ -51,7 +51,7 @@ export default function DashboardPage() {
     const load = async () => {
       try {
         const response = await apiFetch('/interviews/dashboard/');
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok) throw new Error(result.detail || 'Unable to load your interview dashboard.');
         setData(result);
       } catch (loadError) {

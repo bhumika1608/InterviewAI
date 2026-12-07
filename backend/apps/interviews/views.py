@@ -16,6 +16,7 @@ from apps.interviews.models import InterviewQuestion, InterviewSession
 from apps.resumes.models import ResumeProfile
 
 _face_mesh = None
+_face_cascade = None
 _face_mesh_lock = threading.Lock()
 
 
@@ -35,17 +36,37 @@ def extract_uploaded_resume(file_obj):
 
 def analyze_camera_frame(frame_bytes):
     import cv2
-    import mediapipe as mp
     import numpy as np
 
-    global _face_mesh
+    global _face_cascade, _face_mesh
     image = cv2.imdecode(np.frombuffer(frame_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError('The camera frame could not be read.')
 
+    try:
+        import mediapipe as mp
+    except ImportError:
+        mp = None
+
     with _face_mesh_lock:
+        face_mesh_module = getattr(getattr(mp, 'solutions', None), 'face_mesh', None)
+        if face_mesh_module is None:
+            if _face_cascade is None:
+                _face_cascade = cv2.CascadeClassifier(
+                    cv2.data.haarcascades + 'haarcascade_frontalface_default.xml',
+                )
+            if _face_cascade.empty():
+                raise ImportError('Camera face detection is unavailable.')
+            faces = _face_cascade.detectMultiScale(
+                cv2.cvtColor(image, cv2.COLOR_BGR2GRAY),
+                scaleFactor=1.1,
+                minNeighbors=4,
+                minSize=(30, 30),
+            )
+            return len(faces), bool(len(faces))
+
         if _face_mesh is None:
-            _face_mesh = mp.solutions.face_mesh.FaceMesh(
+            _face_mesh = face_mesh_module.FaceMesh(
                 static_image_mode=True,
                 max_num_faces=3,
                 min_detection_confidence=0.5,
@@ -69,6 +90,10 @@ def analyze_camera_frame(frame_bytes):
 def create_interview_session(request):
     resume_text = (request.data.get('resume_text') or '').strip()
     resume_file = request.FILES.get('resume')
+    domain_value = request.data.get('domain')
+    if not isinstance(domain_value, str):
+        return Response({'detail': 'Please enter an interview domain.'}, status=400)
+    domain = domain_value.strip()
     difficulty = request.data.get('difficulty', 'medium')
     interview_type = 'resume_based'
     mode = 'voice_camera'
@@ -78,6 +103,10 @@ def create_interview_session(request):
         return Response({'detail': 'Question count must be a number from 1 to 20.'}, status=400)
     if not 1 <= count <= 20:
         return Response({'detail': 'Question count must be a number from 1 to 20.'}, status=400)
+    if not domain:
+        return Response({'detail': 'Please enter an interview domain.'}, status=400)
+    if len(domain) > 100:
+        return Response({'detail': 'Interview domain must be 100 characters or fewer.'}, status=400)
 
     resume = None
     resume_file_name = 'uploaded_resume.txt'
@@ -93,7 +122,7 @@ def create_interview_session(request):
         return Response({'detail': 'Please upload a readable resume or paste resume text. Scanned PDFs need selectable text.'}, status=400)
 
     try:
-        analysis, questions = prepare_resume_interview(resume_text, count=count, difficulty=difficulty)
+        analysis, questions = prepare_resume_interview(resume_text, count=count, difficulty=difficulty, domain=domain)
         role = analysis['profile']
     except AIServiceError as error:
         return Response({'detail': str(error)}, status=503)
@@ -112,7 +141,7 @@ def create_interview_session(request):
     session = InterviewSession.objects.create(
         user=request.user,
         resume=resume,
-        title=f'{role} mock interview',
+        title=f'{domain} mock interview',
         role=role,
         interview_type=interview_type,
         difficulty=difficulty,
@@ -137,6 +166,7 @@ def create_interview_session(request):
 
     return Response({
         'session_id': session.id,
+        'domain': domain,
         'title': session.title,
         'role': session.role,
         'mode': session.mode,

@@ -15,6 +15,17 @@ class InterviewSessionModelTests(TestCase):
         self.assertIn(InterviewSession, admin.site._registry)
         self.assertIn(InterviewQuestion, admin.site._registry)
 
+    def test_analyze_camera_frame_handles_a_blank_frame(self):
+        import cv2
+        import numpy as np
+
+        from .views import analyze_camera_frame
+
+        encoded, frame = cv2.imencode('.jpg', np.zeros((120, 160, 3), dtype=np.uint8))
+
+        self.assertTrue(encoded)
+        self.assertEqual(analyze_camera_frame(frame.tobytes()), (0, False))
+
     @patch('apps.interviews.views.evaluate_answer')
     def test_submit_answer_persists_evaluation_without_rewrite_field(self, evaluate):
         user = get_user_model().objects.create_user(username='answer-test', password='strong-pass-123')
@@ -138,14 +149,37 @@ class InterviewSessionModelTests(TestCase):
         response = client.post('/api/interviews/create/', {
             'resume_text': resume_text,
             'question_count': '1',
+            'domain': 'Data engineering',
         }, format='multipart')
 
         self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['domain'], 'Data engineering')
         self.assertEqual(response.data['questions'][0]['question_text'], questions[0])
         self.assertEqual(response.data['session_id'], InterviewSession.objects.get().id)
         self.assertEqual(InterviewSession.objects.get().resume.raw_text, resume_text)
         self.assertEqual(InterviewSession.objects.get().role, 'Business administration student')
-        prepare_interview.assert_called_once_with(resume_text, count=1, difficulty='medium')
+        self.assertEqual(InterviewSession.objects.get().title, 'Data engineering mock interview')
+        prepare_interview.assert_called_once_with(
+            resume_text,
+            count=1,
+            difficulty='medium',
+            domain='Data engineering',
+        )
+
+    @patch('apps.interviews.views.prepare_resume_interview')
+    def test_create_interview_requires_a_domain(self, prepare_interview):
+        user = get_user_model().objects.create_user(username='missing-domain-test', password='strong-pass-123')
+        client = APIClient()
+        client.force_authenticate(user=user)
+
+        response = client.post('/api/interviews/create/', {
+            'resume_text': 'Resume text with a project and relevant experience.',
+            'question_count': '1',
+        }, format='multipart')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['detail'], 'Please enter an interview domain.')
+        prepare_interview.assert_not_called()
 
     @patch('apps.interviews.views.prepare_resume_interview', side_effect=AIServiceError('Start Ollama first.'))
     def test_create_interview_does_not_fall_back_when_ai_is_unavailable(self, prepare_interview):
@@ -155,6 +189,7 @@ class InterviewSessionModelTests(TestCase):
 
         response = client.post('/api/interviews/create/', {
             'resume_text': 'Resume text that must be analyzed by the local model.',
+            'domain': 'Data engineering',
         }, format='multipart')
 
         self.assertEqual(response.status_code, 503)
@@ -175,7 +210,7 @@ class InterviewSessionModelTests(TestCase):
         self.assertEqual(token_response.status_code, 200)
         accepted = client.post(
             '/api/interviews/create/',
-            {},
+            {'domain': 'Data engineering'},
             format='json',
             HTTP_X_CSRFTOKEN=token_response.data['csrfToken'],
         )

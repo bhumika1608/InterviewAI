@@ -1,12 +1,27 @@
 const API_BASE_URL = '/api';
 
+export async function readApiResponse(response: Response) {
+  const body = await response.text();
+
+  try {
+    return JSON.parse(body);
+  } catch (error) {
+    const title = body.match(/<(?:title|h1)[^>]*>([\s\S]*?)<\/(?:title|h1)>/i)?.[1]
+      ?.replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const detail = title ? `: ${title}` : '';
+    throw new Error(`The server returned an unexpected response (HTTP ${response.status}${detail}). Check the backend terminal for details.`, { cause: error });
+  }
+}
+
 async function getCsrfToken() {
   const response = await fetch(`${API_BASE_URL}/users/csrf/`, { credentials: 'include' });
   if (!response.ok) {
     throw new Error('Unable to prepare a secure request.');
   }
 
-  const data = await response.json();
+  const data = await readApiResponse(response);
   return data.csrfToken as string;
 }
 

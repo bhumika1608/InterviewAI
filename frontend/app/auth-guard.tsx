@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import AppShell from '../components/app-shell';
-import { apiFetch } from '../lib/api';
+import { apiFetch, readApiResponse } from '../lib/api';
 
 const publicPaths = ['/', '/login', '/register'];
 
@@ -25,7 +25,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       try {
         const response = await apiFetch('/users/me/');
         if (!response.ok) throw new Error('Session expired.');
-        const currentUser = await response.json();
+        const currentUser = await readApiResponse(response);
         localStorage.setItem('currentUser', JSON.stringify(currentUser));
         if (active) setReady(true);
       } catch {
